@@ -11,40 +11,61 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust iOS target
+      - name: Install Rust iOS target & XcodeGen
         run: |
           rustup target add aarch64-apple-ios
-          cargo install cargo-bundle
+          brew install xcodegen
 
       - name: Build Rust staticlib for iOS
         run: cargo build --release --target aarch64-apple-ios
 
-      - name: Package IPA
+      - name: Generate Xcode Wrapper & Build App
         run: |
-          mkdir -p Payload/MinecraftRust.app
-          cp target/aarch64-apple-ios/release/libmc_rust_ios.a Payload/MinecraftRust.app/MinecraftRust
-          cat <<EOF > Payload/MinecraftRust.app/Info.plist
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleExecutable</key>
-            <string>MinecraftRust</string>
-            <key>CFBundleIdentifier</key>
-            <string>com.vibecode.mcrusios</string>
-            <key>CFBundleName</key>
-            <string>MinecraftRust</string>
-            <key>CFBundleVersion</key>
-            <string>1.0</string>
-            <key>CFBundleShortVersionString</key>
-            <string>1.0</string>
-            <key>LSRequiresIPhoneOS</key>
-            <true/>
-            <key>UIDeviceFamily</key>
-            <array><integer>1</integer><integer>2</integer></array>
-          </dict>
-          </plist>
+          mkdir -p ios_wrapper
+          cat <<EOF > ios_wrapper/main.m
+          extern void main_rs(void);
+          int main(int argc, char * argv[]) {
+              main_rs();
+              return 0;
+          }
           EOF
+
+          cat <<EOF > ios_wrapper/project.yml
+          name: MinecraftRust
+          options:
+            bundleIdPrefix: com.vibecode
+          targets:
+            MinecraftRust:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources:
+                - path: main.m
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.vibecode.mcrusios
+                  LIBRARY_SEARCH_PATHS: "../target/aarch64-apple-ios/release"
+                  OTHER_LDFLAGS: "-lmc_rust_ios -framework UIKit -framework Metal -framework QuartzCore -framework CoreGraphics -framework CoreMotion -framework AVFoundation -framework AudioToolbox -framework Foundation -lc++"
+                  CODE_SIGNING_ALLOWED: "NO"
+                  CODE_SIGNING_REQUIRED: "NO"
+                  CODE_SIGN_IDENTITY: ""
+              info:
+                path: Info.plist
+                properties:
+                  CFBundleDisplayName: MinecraftRust
+                  CFBundleShortVersionString: "1.0"
+                  CFBundleVersion: "1"
+                  UILaunchScreen: {}
+                  UIRequiredDeviceCapabilities: [arm64, metal]
+          EOF
+
+          cd ios_wrapper
+          xcodegen generate
+          xcodebuild -project MinecraftRust.xcodeproj -scheme MinecraftRust -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p ../Payload
+          cp -r build/Build/Products/Release-iphoneos/MinecraftRust.app ../Payload/
+          cd ..
           zip -r MinecraftRust.ipa Payload
 
       - name: Upload IPA
@@ -52,4 +73,3 @@ jobs:
         with:
           name: MinecraftRust-iOS
           path: MinecraftRust.ipa
-
