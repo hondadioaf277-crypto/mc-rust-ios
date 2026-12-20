@@ -40,9 +40,9 @@ fn setup(
     let cube_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
 
     // Остров 12x12 с рельефом
-    for x in -6..6 {
-        for z in -6..6 {
-            let height = if x.abs() < 3 && z.abs() < 3 { 1 } else { 0 };
+    for x in -6..6_i32 {
+        for z in -6..6_i32 {
+            let height: i32 = if x.abs() < 3 && z.abs() < 3 { 1 } else { 0 };
             for y in -2..=height {
                 let mat = if y == height {
                     grass_mat.clone()
@@ -62,7 +62,7 @@ fn setup(
     }
 
     // Небольшой столбик из дуба в центре для ориентира
-    for y in 2..5 {
+    for y in 2..5_i32 {
         commands.spawn(PbrBundle {
             mesh: cube_mesh.clone(),
             material: wood_mat.clone(),
