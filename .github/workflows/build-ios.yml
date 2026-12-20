@@ -1,0 +1,55 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust iOS target
+        run: |
+          rustup target add aarch64-apple-ios
+          cargo install cargo-bundle
+
+      - name: Build Rust staticlib for iOS
+        run: cargo build --release --target aarch64-apple-ios
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload/MinecraftRust.app
+          cp target/aarch64-apple-ios/release/libmc_rust_ios.a Payload/MinecraftRust.app/MinecraftRust
+          cat <<EOF > Payload/MinecraftRust.app/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>MinecraftRust</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.vibecode.mcrusios</string>
+            <key>CFBundleName</key>
+            <string>MinecraftRust</string>
+            <key>CFBundleVersion</key>
+            <string>1.0</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>LSRequiresIPhoneOS</key>
+            <true/>
+            <key>UIDeviceFamily</key>
+            <array><integer>1</integer><integer>2</integer></array>
+          </dict>
+          </plist>
+          EOF
+          zip -r MinecraftRust.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinecraftRust-iOS
+          path: MinecraftRust.ipa
+
